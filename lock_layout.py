@@ -41,7 +41,13 @@ TOTAL_LINES = 1314
 LINE_A = 520
 LINE_B = 1314
 MARK_A = "I LOVE U"
-MARK_B = "不是因为可爱才喜欢上她的"
+# 彩蛋 B 的文案改过几次(历史: 不是因为可爱才喜欢上她的… / 你是万千星辰中的一颗…)。
+# 匹配改为"锚定开头的通配符", 无论文案怎么改, 只要第 1314 行是一条注释即视为彩蛋 B。
+MARK_B_ALIASES = (
+    "不是因为可爱才喜欢上她的",
+    "你是万千星辰中的一颗",
+)
+MARK_B = MARK_B_ALIASES[0]   # 保留旧名, fix 补回彩蛋时使用这一句
 NEWLINE = "\r\n"          # 文件全程使用 CRLF
 
 # 第 1 至 519 行里允许顶格出现的结构行(与原始基线一致, 1基行号)。
@@ -113,6 +119,19 @@ def find_mark(lines, mark):
     return None
 
 
+def find_mark_b(lines):
+    """定位彩蛋 B: 先按已知文案找, 再退回"文件末尾的注释行"。"""
+    for alias in MARK_B_ALIASES:
+        i = find_mark(lines, alias)
+        if i is not None:
+            return i
+    for i in range(len(lines) - 1, -1, -1):
+        stripped = lines[i].strip()
+        if not is_blank(lines[i]) and stripped.startswith("<!--"):
+            return i
+    return None
+
+
 def is_blank(line):
     return line.strip() == ""
 
@@ -124,7 +143,7 @@ def evaluate(lines):
     msgs = []
     total = len(lines)
     ia = find_mark(lines, MARK_A)
-    ib = find_mark(lines, MARK_B)
+    ib = find_mark_b(lines)
 
     msgs.append(("总行数 == 1314", total == TOTAL_LINES, f"实际 {total}"))
     msgs.append((
@@ -161,7 +180,7 @@ def cmd_check(path):
 def cmd_report(path):
     lines, nl = read_lines(path)
     ia = find_mark(lines, MARK_A)
-    ib = find_mark(lines, MARK_B)
+    ib = find_mark_b(lines)
     total = len(lines)
     print(f"文件: {path}")
     print(f"总行数   : {total}   换行: {'CRLF' if nl == NEWLINE else 'LF'}")
@@ -182,7 +201,7 @@ def cmd_fix(path):
     print(f"文件: {path}")
 
     ia = find_mark(lines, MARK_A)
-    ib = find_mark(lines, MARK_B)
+    ib = find_mark_b(lines)
     if ia is None or ib is None:
         print("错误: 找不到彩蛋注释, 无法自动修复。")
         return 2
@@ -214,7 +233,7 @@ def cmd_fix(path):
         lines = lines[:ia] + [""] * deficit + lines[ia:]
         print(f"已在彩蛋 A 之前补 {deficit} 个空行, 使其回到第 {LINE_A} 行。")
     ia = LINE_A - 1
-    ib = find_mark(lines, MARK_B)
+    ib = find_mark_b(lines)
 
     # 再把彩蛋 B 拖动到文件最后一行
     if ib != len(lines) - 1:
